@@ -4,6 +4,21 @@ Notable changes to YaYeet are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-11-11
+
+### Added
+
+- Back up the Wine prefix `SaveGames` folder to `save-backups` in the installation path before switching game versions.
+
+### Changed
+
+- The home screen now defaults to the installed game version, falling back to the latest stable release.
+- Build the AppImage on Ubuntu 22.04 so it runs on distributions with older glibc.
+
+### Fixed
+
+- Opening Configuration during an install no longer loses install progress or allows a second install into a half-written folder.
+
 ## [1.7.2] - 2026-10-30
 
 ### Fixed
@@ -119,6 +134,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Initial Linux launcher for installing and running Voices of the Void through Wine or Proton.
 
+[1.8.0]: https://github.com/Huijiro/YaYeet/compare/v1.7.2...v1.8.0
+[1.7.2]: https://github.com/Huijiro/YaYeet/compare/v1.7.1...v1.7.2
+[1.7.1]: https://github.com/Huijiro/YaYeet/compare/v1.7.0...v1.7.1
+[1.7.0]: https://github.com/Huijiro/YaYeet/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/Huijiro/YaYeet/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Huijiro/YaYeet/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/Huijiro/YaYeet/compare/v1.4.0...v1.4.1

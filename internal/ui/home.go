@@ -76,7 +76,27 @@ func (thinProgressLayout) MinSize([]fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(0, theme.Size(theme.SizeNameSeparatorThickness)*2)
 }
 
-func homePage(logger *slog.Logger, configuration *config.Configuration, window fyne.Window, openSettings func()) fyne.CanvasObject {
+// preferredVersionLabel picks installed when present in the list, else latest stable.
+func preferredVersionLabel(byLabel map[string]game.VersionOption, installed, latest string) string {
+	if installed != "" {
+		for label, version := range byLabel {
+			if version.Name == installed {
+				return label
+			}
+		}
+		for label, version := range byLabel {
+			if strings.HasPrefix(version.Name, installed) {
+				return label
+			}
+		}
+	}
+	if latest != "" {
+		return latest
+	}
+	return ""
+}
+
+func homePage(logger *slog.Logger, configuration *config.Configuration, window fyne.Window, session *installSession, openSettings func()) fyne.CanvasObject {
 	byLabel := make(map[string]game.VersionOption)
 	patchNotes := widget.NewRichTextFromMarkdown("# Patch notes\n\nLoading...")
 	patchNotes.Wrapping = fyne.TextWrapWord
@@ -87,8 +107,10 @@ func homePage(logger *slog.Logger, configuration *config.Configuration, window f
 	progress.TextFormatter = func() string { return "" }
 	progress.Hide()
 	installedVersion := ""
+	latestLabel := ""
 	versionsLoaded := false
 	detectionFinished := false
+	defaultSelectionApplied := false
 	install := newOutlinedButton("Play", nil)
 	install.TextSizeName = theme.SizeNameHeadingText
 	install.Disable()
@@ -100,7 +122,26 @@ func homePage(logger *slog.Logger, configuration *config.Configuration, window f
 		openFolder(logger, customContentPath(configuration.WinePrefix))
 	})
 	openCustomContentFolder.Disable()
+	configurationButton := newOutlinedButton("Configuration", openSettings)
+	canEnableInstall := func() bool {
+		return detectionFinished && versionsLoaded && !session.snapshot().Running
+	}
+	applyDefaultSelection := func() {
+		if defaultSelectionApplied || !versionsLoaded || !detectionFinished {
+			return
+		}
+		defaultSelectionApplied = true
+		selected := preferredVersionLabel(byLabel, installedVersion, latestLabel)
+		if selected == "" {
+			return
+		}
+		versionSelect.SetSelected(selected)
+	}
 	updateAction := func() {
+		if session.snapshot().Running {
+			install.SetText("Installing...")
+			return
+		}
 		if !detectionFinished {
 			return
 		}
@@ -110,6 +151,43 @@ func homePage(logger *slog.Logger, configuration *config.Configuration, window f
 		} else {
 			install.SetText("Install selected version")
 		}
+	}
+	applyInstallProgress := func(value float64) {
+		progress.SetValue(value)
+		progress.Show()
+		install.SetText("Installing...")
+		install.Disable()
+		versionSelect.Disable()
+	}
+	finishInstallUI := func(version string, err error) {
+		if versionsLoaded {
+			versionSelect.Enable()
+		}
+		progress.Hide()
+		if err != nil {
+			logger.Error("install failed", slog.String("version", version), slog.Any("error", err))
+			updateAction()
+			if canEnableInstall() {
+				install.Enable()
+			}
+			return
+		}
+		progress.SetValue(1)
+		installedVersion = version
+		openGameFolder.Enable()
+		openCustomContentFolder.Enable()
+		updateAction()
+		if canEnableInstall() {
+			install.Enable()
+		}
+	}
+	session.bind(applyInstallProgress, finishInstallUI)
+	if snapshot := session.snapshot(); snapshot.Running {
+		applyInstallProgress(snapshot.Progress)
+	} else if snapshot.CompletedVersion != "" {
+		installedVersion = snapshot.CompletedVersion
+		openGameFolder.Enable()
+		openCustomContentFolder.Enable()
 	}
 	versionSelect.OnChanged = func(label string) {
 		updateAction()
@@ -132,16 +210,20 @@ func homePage(logger *slog.Logger, configuration *config.Configuration, window f
 	go func() {
 		detected, err := game.Detect(context.Background(), configuration.InstallationPath)
 		fyne.Do(func() {
-			if err == nil {
-				installedVersion = detected.Installed
-				openGameFolder.Enable()
-				openCustomContentFolder.Enable()
-			}
 			detectionFinished = true
-			updateAction()
-			if versionsLoaded {
-				install.Enable()
+			// Ignore partial-tree Detect results while an install is still writing files.
+			if !session.snapshot().Running {
+				if err == nil {
+					installedVersion = detected.Installed
+					openGameFolder.Enable()
+					openCustomContentFolder.Enable()
+				}
+				if canEnableInstall() {
+					install.Enable()
+				}
 			}
+			applyDefaultSelection()
+			updateAction()
 		})
 	}()
 
@@ -158,7 +240,7 @@ func homePage(logger *slog.Logger, configuration *config.Configuration, window f
 
 		labels := make([]string, 0, len(versions))
 		versionsByLabel := make(map[string]game.VersionOption, len(versions))
-		selectedLabel := latest
+		fallbackLatest := latest
 		for _, version := range versions {
 			if version.Unstable && !configuration.ShowUnstable {
 				continue
@@ -176,17 +258,20 @@ func homePage(logger *slog.Logger, configuration *config.Configuration, window f
 			labels = append(labels, label)
 			versionsByLabel[label] = version
 			if version.Label == latest {
-				selectedLabel = label
+				fallbackLatest = label
 			}
 		}
 		fyne.Do(func() {
 			byLabel = versionsByLabel
 			versionSelect.Options = labels
-			versionSelect.SetSelected(selectedLabel)
-			versionSelect.Enable()
+			latestLabel = fallbackLatest
 			versionsLoaded = true
+			applyDefaultSelection()
+			if !session.snapshot().Running {
+				versionSelect.Enable()
+			}
 			updateAction()
-			if detectionFinished {
+			if canEnableInstall() {
 				install.Enable()
 			}
 		})
@@ -221,38 +306,36 @@ func homePage(logger *slog.Logger, configuration *config.Configuration, window f
 			return
 		}
 
-		ctx := context.Background()
-		install.Disable()
-		progress.SetValue(0)
-		progress.Show()
+		if !session.tryStart(selected.Name) {
+			return
+		}
+		installationPath := configuration.InstallationPath
+		downloadPath := configuration.DownloadPath
+		winePrefix := configuration.WinePrefix
+		fromVersion := installedVersion
+		toVersion := selected.Name
+		applyInstallProgress(0)
 
 		go func() {
-			err := game.Install(ctx, selected.URL, configuration.InstallationPath, configuration.DownloadPath, func(update game.InstallProgress) {
-				fyne.Do(func() {
-					if update.Total > 0 {
-						progress.SetValue(float64(update.Current) / float64(update.Total))
-					}
-				})
-			})
-			fyne.Do(func() {
-				install.Enable()
-				progress.Hide()
-				if err != nil {
-					return
+			if backupPath, err := game.BackupSaveGames(winePrefix, installationPath, fromVersion, toVersion); err != nil {
+				logger.Error("could not backup saves before version switch", slog.String("from", fromVersion), slog.String("to", toVersion), slog.Any("error", err))
+				session.finish(toVersion, err)
+				return
+			} else if backupPath != "" {
+				logger.Info("backed up saves before version switch", slog.String("from", fromVersion), slog.String("to", toVersion), slog.String("backup", backupPath))
+			}
+			err := game.Install(context.Background(), selected.URL, installationPath, downloadPath, func(update game.InstallProgress) {
+				if update.Total > 0 {
+					session.setProgress(float64(update.Current) / float64(update.Total))
 				}
-				progress.SetValue(1)
-				installedVersion = selected.Name
-				openGameFolder.Enable()
-				openCustomContentFolder.Enable()
-				updateAction()
 			})
+			session.finish(toVersion, err)
 		}()
 	}
 
 	title := canvas.NewText("YaYeet Launcher", theme.Color(theme.ColorNameForeground))
 	title.TextSize = theme.Size(theme.SizeNameHeadingText) * 2
 	title.TextStyle = fyne.TextStyle{Bold: true}
-	configurationButton := newOutlinedButton("Configuration", openSettings)
 	openSocial := func(destination *url.URL) func() {
 		return func() {
 			if err := fyne.CurrentApp().OpenURL(destination); err != nil {

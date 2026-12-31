@@ -4,6 +4,13 @@ Notable changes to YaYeet are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Launch failures are now shown in a dialog instead of only being written to the log.
+- When the configured Wine/Proton runner is no longer installed, YaYeet asks for another one instead of silently keeping it.
+
 ## [1.8.0] - 2026-11-11
 
 ### Added

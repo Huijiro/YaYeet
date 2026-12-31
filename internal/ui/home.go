@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/url"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -292,16 +294,25 @@ func homePage(logger *slog.Logger, configuration *config.Configuration, window f
 			}
 			go func() {
 				err := game.Launch(context.Background(), logger, configuration.InstallationPath, configuration.Runner.Executable, configuration.WinePrefix, configuration.LaunchArguments)
+				if err != nil {
+					logger.Error("play request failed", slog.Any("error", err))
+				}
 				fyne.Do(func() {
 					if hideLauncher {
 						window.Show()
 					}
 					updateAction()
 					install.Enable()
+					if errors.Is(err, game.ErrRunnerMissing) {
+						dialog.ShowConfirm("Runner not found", missingRunnerMessage(configuration.Runner.Name)+"\n\nOpen Configuration now?", func(open bool) {
+							if open {
+								openSettings()
+							}
+						}, window)
+					} else if err != nil {
+						dialog.ShowError(err, window)
+					}
 				})
-				if err != nil {
-					logger.Error("play request failed", slog.Any("error", err))
-				}
 			}()
 			return
 		}

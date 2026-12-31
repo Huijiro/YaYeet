@@ -4,7 +4,7 @@ Notable changes to YaYeet are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.8.1] - 2026-12-31
 
 ### Fixed
 
@@ -141,6 +141,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Initial Linux launcher for installing and running Voices of the Void through Wine or Proton.
 
+[1.8.1]: https://github.com/Huijiro/YaYeet/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/Huijiro/YaYeet/compare/v1.7.2...v1.8.0
 [1.7.2]: https://github.com/Huijiro/YaYeet/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/Huijiro/YaYeet/compare/v1.7.0...v1.7.1

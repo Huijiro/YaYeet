@@ -10,8 +10,16 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/Huijiro/YaYeet/internal/config"
+	"github.com/Huijiro/YaYeet/internal/game"
 	"github.com/Huijiro/YaYeet/internal/runner"
 )
+
+func missingRunnerMessage(name string) string {
+	if name == "" {
+		return "No Wine/Proton runner is configured. Choose one in Configuration."
+	}
+	return name + " is no longer installed. Choose another Wine/Proton runner in Configuration."
+}
 
 func setupPage(logger *slog.Logger, configuration *config.Configuration, runners []runner.Runner, window fyne.Window, actionLabel string, onComplete func()) fyne.CanvasObject {
 	runnerOptions := make([]string, 0, len(runners))
@@ -22,9 +30,11 @@ func setupPage(logger *slog.Logger, configuration *config.Configuration, runners
 		runnerByOption[option] = discovered
 	}
 
+	status := widget.NewLabel("")
 	runnerSelect := widget.NewSelect(runnerOptions, func(option string) {
 		if discovered, ok := runnerByOption[option]; ok {
 			configuration.SetRunner(discovered)
+			status.SetText("")
 		}
 	})
 
@@ -88,9 +98,20 @@ func setupPage(logger *slog.Logger, configuration *config.Configuration, runners
 		promptLocalGameArchiveInstall(logger, installationPath.Text, prefixPath.Text, window)
 	})
 
-	status := widget.NewLabel("")
+	// Without any discovered runners there is nothing to choose, so saving stays possible.
+	runnerProblem := func() string {
+		if len(runners) == 0 || game.CheckRunner(configuration.Runner.Executable) == nil {
+			return ""
+		}
+		return missingRunnerMessage(configuration.Runner.Name)
+	}
+	status.SetText(runnerProblem())
 	var continueButton *outlinedButton
 	continueButton = newOutlinedButton(actionLabel, func() {
+		if problem := runnerProblem(); problem != "" {
+			status.SetText(problem)
+			return
+		}
 		configuration.InstallationPath = installationPath.Text
 		configuration.WinePrefix = prefixPath.Text
 		configuration.ShowUnstable = showUnstable.Checked

@@ -2,6 +2,7 @@ package game
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -31,6 +32,24 @@ func TestLaunchWaitsForGameProcess(t *testing.T) {
 	}
 	if _, err := os.Stat(markerPath); err != nil {
 		t.Fatalf("game process had not finished when Launch returned: %v", err)
+	}
+}
+
+func TestLaunchReportsMissingRunner(t *testing.T) {
+	root := t.TempDir()
+	gameDir := filepath.Join(root, "WindowsNoEditor")
+	if err := os.MkdirAll(gameDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(gameDir, "VotV.exe"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, runnerPath := range []string{"", filepath.Join(root, "removed-runner")} {
+		err := Launch(context.Background(), slog.Default(), root, runnerPath, filepath.Join(root, "prefix"), "")
+		if !errors.Is(err, ErrRunnerMissing) {
+			t.Fatalf("Launch() with runner %q error = %v, want ErrRunnerMissing", runnerPath, err)
+		}
 	}
 }
 

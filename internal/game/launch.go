@@ -2,6 +2,7 @@ package game
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -10,10 +11,26 @@ import (
 	"strings"
 )
 
+// ErrRunnerMissing reports that the configured Wine or Proton executable is not on disk.
+var ErrRunnerMissing = errors.New("configured Wine/Proton runner was not found")
+
+// CheckRunner returns ErrRunnerMissing when wineExecutable is unset or no longer exists.
+func CheckRunner(wineExecutable string) error {
+	if _, err := os.Stat(wineExecutable); errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%w: %q", ErrRunnerMissing, wineExecutable)
+	} else if err != nil {
+		return fmt.Errorf("find runner: %w", err)
+	}
+	return nil
+}
+
 func Launch(ctx context.Context, logger *slog.Logger, installationPath, wineExecutable, winePrefix, customArguments string) error {
 	executablePath := filepath.Join(installationPath, "WindowsNoEditor", "VotV.exe")
 	if _, err := os.Stat(executablePath); err != nil {
 		return fmt.Errorf("find VotV.exe: %w", err)
+	}
+	if err := CheckRunner(wineExecutable); err != nil {
+		return err
 	}
 
 	runnerExecutable := wineExecutable
